@@ -6,6 +6,7 @@ import androidx.credentials.ClearCredentialStateRequest
 import androidx.credentials.CredentialManager
 import androidx.credentials.CustomCredential
 import androidx.credentials.GetCredentialRequest
+import com.example.modoguardian.R
 import com.example.modoguardian.data.local.AppDatabase
 import com.example.modoguardian.data.local.UserEntity
 import com.example.modoguardian.model.Role
@@ -16,6 +17,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import java.net.URL
+import java.net.URLEncoder
 import java.util.Locale
 import java.util.UUID
 import java.security.SecureRandom
@@ -25,11 +27,12 @@ class GoogleAuthRepository(
     private val context: Context
 ) {
 
-    companion object {
+    // IDENTIFICADOR DE GOOGLE OAUTH
 
-        private const val WEB_CLIENT_ID =
-            "REEMPLAZAR_CON_CLIENT_ID_DE_GOOGLE"
-    }
+    private val webClientId: String
+        get() = context.getString(
+            R.string.google_web_client_id
+        ).trim()
 
     private val credentialManager =
         CredentialManager.create(context)
@@ -39,12 +42,12 @@ class GoogleAuthRepository(
             context.applicationContext
         ).userDao()
 
-    // INICIAR SESIÓN CON GOOGLE
+    // INICIAR SESIÓN O CREAR CUENTA CON GOOGLE
 
     suspend fun iniciarSesion(): User {
 
         require(
-            WEB_CLIENT_ID.endsWith(
+            webClientId.endsWith(
                 ".apps.googleusercontent.com"
             )
         ) {
@@ -68,7 +71,7 @@ class GoogleAuthRepository(
 
         val googleOption =
             GetSignInWithGoogleOption.Builder(
-                WEB_CLIENT_ID
+                webClientId
             )
                 .setNonce(nonce)
                 .build()
@@ -77,6 +80,8 @@ class GoogleAuthRepository(
             GetCredentialRequest.Builder()
                 .addCredentialOption(googleOption)
                 .build()
+
+        // MOSTRAR SELECTOR DE CUENTAS
 
         val resultado =
             credentialManager.getCredential(
@@ -100,12 +105,14 @@ class GoogleAuthRepository(
                 credential.data
             )
 
-        // VERIFICAR TOKEN
+        // VERIFICAR TOKEN DE AUTENTICACIÓN
 
         val datos = verificarToken(
             googleCredential.idToken,
             nonce
         )
+
+        // OBTENER DATOS DEL USUARIO
 
         val googleId = datos.getString("sub")
 
@@ -113,34 +120,47 @@ class GoogleAuthRepository(
             .trim()
             .lowercase(Locale.ROOT)
 
+        require(
+            googleId.isNotBlank() &&
+            correo.isNotBlank()
+        ) {
+            "No se pudo identificar la cuenta de Google."
+        }
+
         val nombre = datos.optString(
             "given_name"
         ).ifBlank {
+
             googleCredential.givenName
                 .orEmpty()
-                .ifBlank { "Usuario" }
+                .ifBlank {
+                    correo.substringBefore("@")
+                }
         }
 
         val apellido = datos.optString(
             "family_name"
         ).ifBlank {
+
             googleCredential.familyName.orEmpty()
         }
 
         return withContext(Dispatchers.IO) {
 
-            // BUSCAR USUARIO EXISTENTE
+            // BUSCAR SI EL USUARIO YA EXISTE
 
             val usuarioExistente =
                 userDao.buscarPorGoogleId(googleId)
 
             if (usuarioExistente != null) {
 
+                // INICIAR SESIÓN CON CUENTA EXISTENTE
+
                 convertirUsuario(usuarioExistente)
 
             } else {
 
-                // VALIDAR CORREO
+                // IMPEDIR EL USO DE CORREOS RESERVADOS
 
                 require(
                     correo !in setOf(
@@ -152,13 +172,15 @@ class GoogleAuthRepository(
                     "Este correo está reservado."
                 }
 
+                // EVITAR CUENTAS DUPLICADAS
+
                 require(
                     userDao.buscarPorEmail(correo) == null
                 ) {
-                    "Ya existe una cuenta con este correo."
+                    "Ya existe una cuenta con este correo. Utiliza tu método original de inicio de sesión."
                 }
 
-                // REGISTRAR USUARIO EN ROOM
+                // CREAR CUENTA NUEVA EN ROOM
 
                 val nuevoUsuario = UserEntity(
 
@@ -187,6 +209,8 @@ class GoogleAuthRepository(
                     fotoPerfilUri = null
                 )
 
+                // GUARDAR CUENTA
+
                 userDao.registrarUsuario(nuevoUsuario)
 
                 convertirUsuario(nuevoUsuario)
@@ -201,8 +225,11 @@ class GoogleAuthRepository(
         nonce: String
     ): JSONObject = withContext(Dispatchers.IO) {
 
+        val tokenCodificado =
+            URLEncoder.encode(token, "UTF-8")
+
         val url = URL(
-            "https://oauth2.googleapis.com/tokeninfo?id_token=$token"
+            "https://oauth2.googleapis.com/tokeninfo?id_token=$tokenCodificado"
         )
 
         val conexion =
@@ -223,14 +250,16 @@ class GoogleAuthRepository(
             val respuesta =
                 conexion.inputStream
                     .bufferedReader()
-                    .use { it.readText() }
+                    .use {
+                        it.readText()
+                    }
 
             val datos = JSONObject(respuesta)
 
-            // VALIDAR IDENTIFICADOR DE LA APP
+            // VALIDAR CLIENT ID
 
             require(
-                datos.optString("aud") == WEB_CLIENT_ID
+                datos.optString("aud") == webClientId
             ) {
                 "La cuenta no corresponde a esta aplicación."
             }
@@ -246,7 +275,7 @@ class GoogleAuthRepository(
                 "Proveedor de autenticación incorrecto."
             }
 
-            // VALIDAR EXPIRACIÓN
+            // VALIDAR EXPIRACIÓN DEL TOKEN
 
             require(
                 datos.optLong("exp") >
@@ -255,15 +284,15 @@ class GoogleAuthRepository(
                 "La sesión de Google ha expirado."
             }
 
-            // VALIDAR CORREO
+            // VALIDAR CORREO ELECTRÓNICO
 
             require(
                 datos.optString("email_verified") == "true"
             ) {
-                "El correo de Google no está verificado."
+                "El correo electrónico no está verificado."
             }
 
-            // VALIDAR NONCE
+            // VALIDAR NONCE DE SEGURIDAD
 
             val partes = token.split(".")
 
@@ -272,12 +301,14 @@ class GoogleAuthRepository(
             }
 
             val contenido = String(
+
                 Base64.decode(
                     partes[1],
                     Base64.URL_SAFE or
                         Base64.NO_WRAP or
                         Base64.NO_PADDING
                 ),
+
                 Charsets.UTF_8
             )
 
