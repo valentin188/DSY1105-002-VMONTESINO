@@ -1,3 +1,4 @@
+
 package com.example.modoguardian.ui.screens
 
 import android.util.Patterns
@@ -20,6 +21,7 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.credentials.exceptions.GetCredentialCancellationException
+import androidx.credentials.exceptions.GetCredentialException
 import com.example.modoguardian.data.LocalAuthRepository
 import com.example.modoguardian.data.GoogleAuthRepository
 import com.example.modoguardian.model.User
@@ -54,27 +56,15 @@ fun LoginScreen(
         mutableStateOf(false)
     }
 
-    var nombre by rememberSaveable {
-        mutableStateOf("")
-    }
-
-    var apellido by rememberSaveable {
-        mutableStateOf("")
-    }
-
-    var domicilio by rememberSaveable {
-        mutableStateOf("")
-    }
-
-    var telefono by rememberSaveable {
-        mutableStateOf("")
-    }
-
     var correo by rememberSaveable {
         mutableStateOf("")
     }
 
     var password by remember {
+        mutableStateOf("")
+    }
+
+    var confirmarPassword by remember {
         mutableStateOf("")
     }
 
@@ -88,17 +78,13 @@ fun LoginScreen(
 
     val ocupado = cargando || state.isLoading
 
-    LaunchedEffect(Unit) {
-        cargando = false
-        mostrarRegistro = false
-        error = null
-    }
-
     val correosDemo = setOf(
         "admin@guardian.test",
         "supervisor@guardian.test",
         "operador@guardian.test"
     )
+
+    // EJECUTAR OPERACIONES DE AUTENTICACIÓN
 
     fun ejecutar(accion: suspend () -> Unit) {
 
@@ -121,6 +107,10 @@ fun LoginScreen(
 
                 error = "Inicio de sesión con Google cancelado."
 
+            } catch (e: GetCredentialException) {
+
+                error = "No se pudo acceder con Google. Revisa la configuración de autenticación."
+
             } catch (e: IllegalArgumentException) {
 
                 error = e.message ?: "Revisa los datos ingresados."
@@ -136,17 +126,38 @@ fun LoginScreen(
         }
     }
 
+    // AUTENTICACIÓN CON GOOGLE
+
+    fun autenticarConGoogle() {
+
+        ejecutar {
+
+            val usuario = googleRepository.iniciarSesion()
+
+            password = ""
+            confirmarPassword = ""
+
+            onAuthenticated(usuario)
+        }
+    }
+
+    // VOLVER AL INICIO DE SESIÓN
+
     fun volver() {
 
         mostrarRegistro = false
         password = ""
+        confirmarPassword = ""
         error = null
     }
 
     BackHandler(
-        enabled = mostrarRegistro && !ocupado
+        enabled = mostrarRegistro
     ) {
-        volver()
+
+        if (!ocupado) {
+            volver()
+        }
     }
 
     Scaffold { padding ->
@@ -165,28 +176,22 @@ fun LoginScreen(
             Column(
 
                 modifier = Modifier
-
                     .widthIn(
                         max = if (
                             windowSize == WindowSizeClass.Compact
                         ) 600.dp else 480.dp
                     )
-
                     .fillMaxWidth()
-
-                    .verticalScroll(
-                        rememberScrollState()
-                    )
-
+                    .verticalScroll(rememberScrollState())
                     .padding(24.dp),
 
-                horizontalAlignment =
-                    Alignment.CenterHorizontally,
+                horizontalAlignment = Alignment.CenterHorizontally,
 
-                verticalArrangement =
-                    Arrangement.spacedBy(12.dp)
+                verticalArrangement = Arrangement.spacedBy(12.dp)
 
             ) {
+
+                // LOGOTIPO DE LA APLICACIÓN
 
                 Icon(
 
@@ -203,19 +208,16 @@ fun LoginScreen(
 
                     text = "Modo Guardián",
 
-                    style =
-                        MaterialTheme.typography.headlineMedium
+                    style = MaterialTheme.typography.headlineMedium
                 )
 
                 Text(
 
                     text = "Sistema de Control e Incidencias",
 
-                    style =
-                        MaterialTheme.typography.bodyMedium,
+                    style = MaterialTheme.typography.bodyMedium,
 
-                    color =
-                        MaterialTheme.colorScheme.onSurfaceVariant
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
 
                 Spacer(
@@ -223,6 +225,8 @@ fun LoginScreen(
                 )
 
                 if (!mostrarRegistro) {
+
+                    // FORMULARIO DE INICIO DE SESIÓN
 
                     OutlinedTextField(
 
@@ -245,10 +249,10 @@ fun LoginScreen(
                             keyboardType = KeyboardType.Email
                         ),
 
-                        isError =
-                            state.errores.emailError != null,
+                        isError = state.errores.emailError != null,
 
                         supportingText = {
+
                             state.errores.emailError?.let {
                                 Text(it)
                             }
@@ -270,9 +274,9 @@ fun LoginScreen(
                             Text("Contraseña")
                         },
 
-                        enabled = !ocupado,
-
                         singleLine = true,
+
+                        enabled = !ocupado,
 
                         visualTransformation =
                             PasswordVisualTransformation(),
@@ -281,10 +285,10 @@ fun LoginScreen(
                             keyboardType = KeyboardType.Password
                         ),
 
-                        isError =
-                            state.errores.passwordError != null,
+                        isError = state.errores.passwordError != null,
 
                         supportingText = {
+
                             state.errores.passwordError?.let {
                                 Text(it)
                             }
@@ -292,6 +296,8 @@ fun LoginScreen(
 
                         modifier = Modifier.fillMaxWidth()
                     )
+
+                    // BOTÓN INICIAR SESIÓN
 
                     Button(
 
@@ -335,7 +341,7 @@ fun LoginScreen(
                             }
                         },
 
-                        enabled = true,
+                        enabled = !ocupado,
 
                         modifier = Modifier
                             .fillMaxWidth()
@@ -346,16 +352,15 @@ fun LoginScreen(
                         Text("Iniciar sesión")
                     }
 
+                    // BOTÓN REGISTRARSE
+
                     OutlinedButton(
 
                         onClick = {
 
-                            nombre = ""
-                            apellido = ""
-                            domicilio = ""
-                            telefono = ""
                             correo = ""
                             password = ""
+                            confirmarPassword = ""
                             error = null
 
                             mostrarRegistro = true
@@ -372,168 +377,167 @@ fun LoginScreen(
                         Text("Registrarse")
                     }
 
-                    Row(
+                    SeparadorGoogle()
 
-                        verticalAlignment =
-                            Alignment.CenterVertically,
+                    // INICIAR SESIÓN CON GOOGLE
 
-                        modifier = Modifier.fillMaxWidth()
+                    BotonGoogle(
 
-                    ) {
+                        texto = "Continuar con Google",
 
-                        HorizontalDivider(
-                            modifier = Modifier.weight(1f)
-                        )
-
-                        Text(
-                            text = "  O  ",
-                            color = MaterialTheme
-                                .colorScheme.onSurfaceVariant
-                        )
-
-                        HorizontalDivider(
-                            modifier = Modifier.weight(1f)
-                        )
-                    }
-
-                    OutlinedButton(
+                        habilitado = !ocupado,
 
                         onClick = {
-
-                            ejecutar {
-
-                                val usuario =
-                                    googleRepository.iniciarSesion()
-
-                                onAuthenticated(usuario)
-                            }
-                        },
-
-                        enabled = !ocupado,
-
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(50.dp),
-
-                        shape = MaterialTheme.shapes.small
-
-                    ) {
-
-                        Text(
-
-                            text = "G",
-
-                            color = Color(0xFF4285F4),
-
-                            style =
-                                MaterialTheme.typography.titleLarge
-                        )
-
-                        Spacer(
-                            modifier = Modifier.width(12.dp)
-                        )
-
-                        Text("Continuar con Google")
-                    }
+                            autenticarConGoogle()
+                        }
+                    )
 
                     state.errores.generalError?.let {
 
                         Text(
+
                             text = it,
+
                             color = MaterialTheme.colorScheme.error
                         )
                     }
 
                 } else {
 
+                    // FORMULARIO DE REGISTRO CORREGIDO
+
                     Text(
 
                         text = "Crear cuenta",
 
-                        style =
-                            MaterialTheme.typography.headlineSmall
+                        style = MaterialTheme.typography.headlineSmall
                     )
 
-                    CampoRegistro(
-                        etiqueta = "Nombre",
-                        valor = nombre,
-                        cambiar = { nombre = it },
-                        habilitado = !ocupado
-                    )
+                    // CORREO ELECTRÓNICO
 
                     CampoRegistro(
-                        etiqueta = "Apellido",
-                        valor = apellido,
-                        cambiar = { apellido = it },
-                        habilitado = !ocupado
-                    )
 
-                    CampoRegistro(
-                        etiqueta = "Domicilio",
-                        valor = domicilio,
-                        cambiar = { domicilio = it },
-                        habilitado = !ocupado
-                    )
-
-                    CampoRegistro(
-                        etiqueta = "Número de teléfono",
-                        valor = telefono,
-                        cambiar = { telefono = it },
-                        habilitado = !ocupado,
-                        tipo = KeyboardType.Phone
-                    )
-
-                    CampoRegistro(
                         etiqueta = "Correo electrónico",
+
                         valor = correo,
-                        cambiar = { correo = it },
+
+                        cambiar = {
+                            correo = it
+                            error = null
+                        },
+
                         habilitado = !ocupado,
+
                         tipo = KeyboardType.Email
                     )
 
+                    // CONTRASEÑA
+
                     CampoRegistro(
+
                         etiqueta = "Contraseña",
+
                         valor = password,
-                        cambiar = { password = it },
+
+                        cambiar = {
+                            password = it
+                            error = null
+                        },
+
                         habilitado = !ocupado,
+
                         tipo = KeyboardType.Password
                     )
+
+                    // CONFIRMAR CONTRASEÑA
+
+                    CampoRegistro(
+
+                        etiqueta = "Confirmar contraseña",
+
+                        valor = confirmarPassword,
+
+                        cambiar = {
+                            confirmarPassword = it
+                            error = null
+                        },
+
+                        habilitado = !ocupado,
+
+                        tipo = KeyboardType.Password,
+
+                        esError =
+                            confirmarPassword.isNotEmpty() &&
+                            password != confirmarPassword
+                    )
+
+                    if (
+                        confirmarPassword.isNotEmpty() &&
+                        password != confirmarPassword
+                    ) {
+
+                        Text(
+
+                            text = "Las contraseñas no coinciden.",
+
+                            color = MaterialTheme.colorScheme.error,
+
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                    }
 
                     Text(
 
                         text = "La contraseña debe tener al menos 8 caracteres.",
 
-                        style =
-                            MaterialTheme.typography.bodySmall,
+                        style = MaterialTheme.typography.bodySmall,
 
-                        color =
-                            MaterialTheme.colorScheme.onSurfaceVariant
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
+
+                    // REGISTRAR NUEVO USUARIO
 
                     Button(
 
                         onClick = {
 
-                            ejecutar {
+                            when {
 
-                                val usuario = repository.registrar(
+                                !Patterns.EMAIL_ADDRESS
+                                    .matcher(correo.trim()).matches() -> {
 
-                                    nombre = nombre,
+                                    error = "Ingresa un correo electrónico válido."
+                                }
 
-                                    apellido = apellido,
+                                password.length < 8 -> {
 
-                                    domicilio = domicilio,
+                                    error = "La contraseña debe tener al menos 8 caracteres."
+                                }
 
-                                    telefono = telefono,
+                                password != confirmarPassword -> {
 
-                                    email = correo,
+                                    error = "Las contraseñas no coinciden."
+                                }
 
-                                    password = password
-                                )
+                                else -> {
 
-                                password = ""
+                                    ejecutar {
 
-                                onAuthenticated(usuario)
+                                        val usuario = repository.registrar(
+
+                                            email = correo,
+
+                                            password = password,
+
+                                            confirmarPassword = confirmarPassword
+                                        )
+
+                                        password = ""
+                                        confirmarPassword = ""
+
+                                        onAuthenticated(usuario)
+                                    }
+                                }
                             }
                         },
 
@@ -548,11 +552,30 @@ fun LoginScreen(
                         Text("Registrarse")
                     }
 
+                    SeparadorGoogle()
+
+                    // CREAR CUENTA CON GOOGLE
+
+                    BotonGoogle(
+
+                        texto = "Crear cuenta con Google",
+
+                        habilitado = !ocupado,
+
+                        onClick = {
+                            autenticarConGoogle()
+                        }
+                    )
+
+                    // VOLVER AL INICIO DE SESIÓN
+
                     OutlinedButton(
 
-                        onClick = { volver() },
+                        onClick = {
+                            volver()
+                        },
 
-                        enabled = true,
+                        enabled = !ocupado,
 
                         modifier = Modifier
                             .fillMaxWidth()
@@ -560,9 +583,11 @@ fun LoginScreen(
 
                     ) {
 
-                        Text("Iniciar sesión")
+                        Text("Volver a iniciar sesión")
                     }
                 }
+
+                // INDICADOR DE CARGA
 
                 if (ocupado) {
 
@@ -572,23 +597,25 @@ fun LoginScreen(
                     )
                 }
 
+                // MENSAJES DE ERROR
+
                 error?.let {
 
                     Text(
 
                         text = it,
 
-                        color =
-                            MaterialTheme.colorScheme.error,
+                        color = MaterialTheme.colorScheme.error,
 
-                        style =
-                            MaterialTheme.typography.bodySmall
+                        style = MaterialTheme.typography.bodySmall
                     )
                 }
             }
         }
     }
 }
+
+// CAMPOS DEL FORMULARIO DE REGISTRO
 
 @Composable
 private fun CampoRegistro(
@@ -601,7 +628,9 @@ private fun CampoRegistro(
 
     habilitado: Boolean,
 
-    tipo: KeyboardType = KeyboardType.Text
+    tipo: KeyboardType = KeyboardType.Text,
+
+    esError: Boolean = false
 
 ) {
 
@@ -619,6 +648,8 @@ private fun CampoRegistro(
 
         singleLine = true,
 
+        isError = esError,
+
         keyboardOptions = KeyboardOptions(
             keyboardType = tipo
         ),
@@ -635,4 +666,78 @@ private fun CampoRegistro(
 
         modifier = Modifier.fillMaxWidth()
     )
+}
+
+// SEPARADOR DE AUTENTICACIÓN
+
+@Composable
+private fun SeparadorGoogle() {
+
+    Row(
+
+        verticalAlignment = Alignment.CenterVertically,
+
+        modifier = Modifier.fillMaxWidth()
+
+    ) {
+
+        HorizontalDivider(
+            modifier = Modifier.weight(1f)
+        )
+
+        Text(
+
+            text = "  O  ",
+
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+
+        HorizontalDivider(
+            modifier = Modifier.weight(1f)
+        )
+    }
+}
+
+// BOTÓN REUTILIZABLE DE GOOGLE
+
+@Composable
+private fun BotonGoogle(
+
+    texto: String,
+
+    habilitado: Boolean,
+
+    onClick: () -> Unit
+
+) {
+
+    OutlinedButton(
+
+        onClick = onClick,
+
+        enabled = habilitado,
+
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(50.dp),
+
+        shape = MaterialTheme.shapes.small
+
+    ) {
+
+        Text(
+
+            text = "G",
+
+            color = Color(0xFF4285F4),
+
+            style = MaterialTheme.typography.titleLarge
+        )
+
+        Spacer(
+            modifier = Modifier.width(12.dp)
+        )
+
+        Text(texto)
+    }
 }
