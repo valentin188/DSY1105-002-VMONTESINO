@@ -1,3 +1,4 @@
 <resources>
     <string name="app_name">ModoGuardian</string>
+    <string name="google_web_client_id" translatable="false">REEMPLAZAR_CON_CLIENT_ID_WEB</string>
 </resources>
