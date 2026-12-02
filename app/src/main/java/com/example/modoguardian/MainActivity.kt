@@ -3,11 +3,9 @@ package com.example.modoguardian
 import android.content.Context
 import android.content.SharedPreferences
 import android.os.Bundle
-
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.viewModels
-
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AddCircle
@@ -19,31 +17,23 @@ import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
-
 import androidx.lifecycle.lifecycleScope
-
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
-
 import com.example.modoguardian.data.GoogleAuthRepository
 import com.example.modoguardian.data.GuardianRepository
-
 import com.example.modoguardian.model.EstadoEvento
 import com.example.modoguardian.model.Role
-
 import com.example.modoguardian.navigation.NavigationEvent
 import com.example.modoguardian.navigation.Screen
-
 import com.example.modoguardian.ui.screens.*
 import com.example.modoguardian.ui.state.UiState
 import com.example.modoguardian.ui.theme.ModoGuardianTheme
-
 import com.example.modoguardian.viewmodel.AuthViewModel
 import com.example.modoguardian.viewmodel.EventsViewModel
 import com.example.modoguardian.viewmodel.LoginViewModel
-
 import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
@@ -53,7 +43,6 @@ class MainActivity : ComponentActivity() {
     private val loginViewModel: LoginViewModel by viewModels()
 
     override fun onCreate(savedInstanceState: Bundle?) {
-
         super.onCreate(savedInstanceState)
 
         GuardianRepository.inicializar(applicationContext)
@@ -73,24 +62,24 @@ class MainActivity : ComponentActivity() {
         setContent {
 
             val currentUser by
-            authViewModel.currentUser.collectAsState()
+                authViewModel.currentUser.collectAsState()
 
             val eventsState by
-            eventsViewModel.eventsState.collectAsState()
+                eventsViewModel.eventsState.collectAsState()
 
             val saving by
-            eventsViewModel.saving.collectAsState()
+                eventsViewModel.saving.collectAsState()
 
             val operationError by
-            eventsViewModel.operationError.collectAsState()
+                eventsViewModel.operationError.collectAsState()
 
             val operationMessage by
-            eventsViewModel.operationMessage.collectAsState()
+                eventsViewModel.operationMessage.collectAsState()
 
             val navController = rememberNavController()
 
             val backStackEntry by
-            navController.currentBackStackEntryAsState()
+                navController.currentBackStackEntryAsState()
 
             val currentRoute =
                 backStackEntry?.destination?.route
@@ -102,7 +91,6 @@ class MainActivity : ComponentActivity() {
             )
 
             val homeRoute = when (currentUser?.rol) {
-
                 Role.ADMINISTRADOR ->
                     Screen.HomeAdmin.route
 
@@ -116,17 +104,24 @@ class MainActivity : ComponentActivity() {
                     Screen.Login.route
             }
 
+            // CERRAR SESIÓN COMPLETAMENTE
+
             val cerrarSesionCompleta: () -> Unit = {
+
                 lifecycleScope.launch {
                     runCatching {
                         googleRepository.cerrarSesion()
                     }
                 }
+
                 loginViewModel.cerrarSesion()
                 authViewModel.cerrarSesion()
 
                 navController.navigate(Screen.Login.route) {
-                    popUpTo(0) { inclusive = true }
+                    popUpTo(0) {
+                        inclusive = true
+                    }
+
                     launchSingleTop = true
                 }
             }
@@ -149,20 +144,18 @@ class MainActivity : ComponentActivity() {
                     )
 
                     val listener =
-                        SharedPreferences
-                            .OnSharedPreferenceChangeListener {
-                                    sharedPreferences,
-                                    changedKey ->
+                        SharedPreferences.OnSharedPreferenceChangeListener {
+                            sharedPreferences, changedKey ->
 
-                                if (changedKey == key) {
+                            if (changedKey == key) {
 
-                                    darkTheme =
-                                        sharedPreferences.getBoolean(
-                                            key,
-                                            true
-                                        )
-                                }
+                                darkTheme =
+                                    sharedPreferences.getBoolean(
+                                        key,
+                                        true
+                                    )
                             }
+                        }
 
                     preferences
                         .registerOnSharedPreferenceChangeListener(
@@ -170,7 +163,6 @@ class MainActivity : ComponentActivity() {
                         )
 
                     onDispose {
-
                         preferences
                             .unregisterOnSharedPreferenceChangeListener(
                                 listener
@@ -184,7 +176,7 @@ class MainActivity : ComponentActivity() {
                     onDispose {}
                 }
             }
-
+           
             LaunchedEffect(currentUser?.id) {
 
                 val userId = currentUser?.id
@@ -200,12 +192,11 @@ class MainActivity : ComponentActivity() {
                         !photo.isNullOrBlank() &&
                         photo != currentUser?.fotoPerfilUri
                     ) {
-
                         authViewModel.actualizarFotoPerfil(photo)
                     }
                 }
             }
-
+            
             LaunchedEffect(currentUser, currentRoute) {
 
                 if (
@@ -225,6 +216,7 @@ class MainActivity : ComponentActivity() {
                 }
             }
 
+            // INICIO DE SESIÓN
             LaunchedEffect(loginViewModel) {
 
                 loginViewModel.navigationEvent.collect { event ->
@@ -262,15 +254,17 @@ class MainActivity : ComponentActivity() {
 
             ModoGuardianTheme(darkTheme = darkTheme) {
 
+                // CORRECCIÓN DE LA BARRA INFERIOR
                 val showBottomBar =
                     currentUser != null &&
-                            (
-                                    currentRoute == "cameras" ||
-                                            currentRoute == "alerts" ||
-                                            currentRoute == "report" ||
-                                            currentRoute == Screen.Events.route ||
-                                            currentRoute == Screen.Perfil.route
-                                    )
+                    (
+                        currentRoute in homeRoutes ||
+                        currentRoute == "cameras" ||
+                        currentRoute == "alerts" ||
+                        currentRoute == "report" ||
+                        currentRoute == Screen.Events.route ||
+                        currentRoute == Screen.Perfil.route
+                    )
 
                 fun navigateToTab(route: String) {
 
@@ -299,11 +293,11 @@ class MainActivity : ComponentActivity() {
                         if (showBottomBar) {
 
                             NavigationBar(
-
                                 containerColor =
                                     MaterialTheme.colorScheme.surface
-
                             ) {
+
+                                // BOTÓN INICIO
 
                                 NavigationBarItem(
 
@@ -314,7 +308,6 @@ class MainActivity : ComponentActivity() {
                                     },
 
                                     icon = {
-
                                         Icon(
                                             Icons.Default.Home,
                                             contentDescription = "Inicio"
@@ -326,6 +319,8 @@ class MainActivity : ComponentActivity() {
                                     }
                                 )
 
+                                // BOTÓN CÁMARAS
+
                                 NavigationBarItem(
 
                                     selected = currentRoute == "cameras",
@@ -335,7 +330,6 @@ class MainActivity : ComponentActivity() {
                                     },
 
                                     icon = {
-
                                         Icon(
                                             Icons.Default.Videocam,
                                             contentDescription = "Cámaras"
@@ -347,6 +341,8 @@ class MainActivity : ComponentActivity() {
                                     }
                                 )
 
+                                // BOTÓN EVENTOS
+
                                 NavigationBarItem(
 
                                     selected =
@@ -357,7 +353,6 @@ class MainActivity : ComponentActivity() {
                                     },
 
                                     icon = {
-
                                         Icon(
                                             Icons.Default.Event,
                                             contentDescription = "Eventos"
@@ -369,6 +364,7 @@ class MainActivity : ComponentActivity() {
                                     }
                                 )
 
+                                // BOTÓN ALERTAS
                                 NavigationBarItem(
 
                                     selected = currentRoute == "alerts",
@@ -378,7 +374,6 @@ class MainActivity : ComponentActivity() {
                                     },
 
                                     icon = {
-
                                         Icon(
                                             Icons.Default.Warning,
                                             contentDescription = "Alertas"
@@ -390,19 +385,18 @@ class MainActivity : ComponentActivity() {
                                     }
                                 )
 
+                                // BOTÓN REPORTE: EXCLUSIVO PARA SUPERVISORES
                                 if (currentUser?.rol == Role.SUPERVISOR) {
 
                                     NavigationBarItem(
 
-                                        selected =
-                                            currentRoute == "report",
+                                        selected = currentRoute == "report",
 
                                         onClick = {
                                             navigateToTab("report")
                                         },
 
                                         icon = {
-
                                             Icon(
                                                 Icons.Default.AddCircle,
                                                 contentDescription =
@@ -416,6 +410,8 @@ class MainActivity : ComponentActivity() {
                                     )
                                 }
 
+                                // BOTÓN PERFIL
+
                                 NavigationBarItem(
 
                                     selected =
@@ -426,7 +422,6 @@ class MainActivity : ComponentActivity() {
                                     },
 
                                     icon = {
-
                                         Icon(
                                             Icons.Default.Person,
                                             contentDescription = "Perfil"
@@ -452,6 +447,8 @@ class MainActivity : ComponentActivity() {
                         modifier = Modifier.padding(scaffoldPadding)
 
                     ) {
+
+                        // PANTALLA DE INICIO DE SESIÓN
 
                         composable(Screen.Login.route) {
 
@@ -487,6 +484,8 @@ class MainActivity : ComponentActivity() {
                             )
                         }
 
+                        // PANTALLAS PRINCIPALES POR ROL
+
                         homeRoutes.forEach { route ->
 
                             composable(route) {
@@ -519,7 +518,6 @@ class MainActivity : ComponentActivity() {
                                             .seleccionarEventoPorId(eventId)
 
                                         navController.navigate(
-
                                             Screen.EventDetail
                                                 .createRoute(eventId)
                                         )
@@ -529,6 +527,8 @@ class MainActivity : ComponentActivity() {
                                 )
                             }
                         }
+
+                        // PANTALLA DE CÁMARAS
 
                         composable("cameras") {
 
@@ -547,6 +547,8 @@ class MainActivity : ComponentActivity() {
                             )
                         }
 
+                        // DETALLE DE CÁMARA
+
                         composable("camera/{cameraId}") { entry ->
 
                             val cameraId =
@@ -563,6 +565,8 @@ class MainActivity : ComponentActivity() {
                                 }
                             )
                         }
+
+                        // PANTALLA DE ALERTAS
 
                         composable("alerts") {
 
@@ -590,8 +594,7 @@ class MainActivity : ComponentActivity() {
 
                                         eventoId = eventId,
 
-                                        nuevoEstado =
-                                            EstadoEvento.RESUELTO,
+                                        nuevoEstado = EstadoEvento.RESUELTO,
 
                                         motivoCierre = reason
                                     )
@@ -604,6 +607,8 @@ class MainActivity : ComponentActivity() {
                                 operationMessage = operationMessage
                             )
                         }
+
+                        // PANTALLA DE REPORTES
 
                         composable("report") {
 
@@ -642,6 +647,8 @@ class MainActivity : ComponentActivity() {
                             }
                         }
 
+                        // PANTALLA DE EVENTOS
+
                         composable(Screen.Events.route) {
 
                             EventsScreen(
@@ -656,7 +663,6 @@ class MainActivity : ComponentActivity() {
                                         .seleccionarEventoPorId(eventId)
 
                                     navController.navigate(
-
                                         Screen.EventDetail
                                             .createRoute(eventId)
                                     )
@@ -681,6 +687,8 @@ class MainActivity : ComponentActivity() {
                             )
                         }
 
+                        // DETALLE DE EVENTOS
+
                         composable(Screen.EventDetail.route) { entry ->
 
                             val eventId =
@@ -692,7 +700,6 @@ class MainActivity : ComponentActivity() {
                                 when (val state = eventsState) {
 
                                     is UiState.Success ->
-
                                         state.data.find {
                                             it.id == eventId
                                         }
@@ -726,8 +733,7 @@ class MainActivity : ComponentActivity() {
 
                                         eventoId = eventId,
 
-                                        nuevoEstado =
-                                            EstadoEvento.RESUELTO,
+                                        nuevoEstado = EstadoEvento.RESUELTO,
 
                                         motivoCierre = reason,
 
@@ -736,6 +742,8 @@ class MainActivity : ComponentActivity() {
                                 }
                             )
                         }
+
+                        // PANTALLA DE PERFIL
 
                         composable(Screen.Perfil.route) {
 
@@ -774,6 +782,8 @@ class MainActivity : ComponentActivity() {
                             )
                         }
 
+                        // PANTALLA DE ADMINISTRACIÓN
+
                         composable(Screen.Admin.route) {
 
                             if (
@@ -793,7 +803,6 @@ class MainActivity : ComponentActivity() {
                                             .seleccionarEventoPorId(eventId)
 
                                         navController.navigate(
-
                                             Screen.EventDetail
                                                 .createRoute(eventId)
                                         )
