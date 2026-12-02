@@ -29,32 +29,18 @@ class LocalAuthRepository(context: Context) {
         "operador@guardian.test"
     )
 
+    // REGISTRAR NUEVO USUARIO
+
     suspend fun registrar(
-        nombre: String,
-        apellido: String,
-        domicilio: String,
-        telefono: String,
         email: String,
-        password: String
+        password: String,
+        confirmarPassword: String
     ): User = withContext(Dispatchers.IO) {
 
         val correo = email.trim()
             .lowercase(Locale.ROOT)
 
-        require(
-            nombre.isNotBlank() &&
-            apellido.isNotBlank() &&
-            domicilio.isNotBlank()
-        ) {
-            "Completa todos los campos."
-        }
-
-        require(
-            telefono.count { it.isDigit() } in 8..15 &&
-            telefono.matches(Regex("[+0-9() .-]+"))
-        ) {
-            "Ingresa un número de teléfono válido."
-        }
+        // VALIDAR CORREO ELECTRÓNICO
 
         require(
             Patterns.EMAIL_ADDRESS
@@ -63,35 +49,57 @@ class LocalAuthRepository(context: Context) {
             "Ingresa un correo electrónico válido."
         }
 
+        // VALIDAR CONTRASEÑA
+
         require(password.length >= 8) {
             "La contraseña debe tener al menos 8 caracteres."
         }
+
+        require(password.isNotBlank()) {
+            "Ingresa una contraseña válida."
+        }
+
+        // VALIDAR CONFIRMACIÓN DE CONTRASEÑA
+
+        require(password == confirmarPassword) {
+            "Las contraseñas no coinciden."
+        }
+
+        // EVITAR EL REGISTRO DE CORREOS RESERVADOS
 
         require(correo !in correosDemo) {
             "Este correo está reservado."
         }
 
+        // EVITAR CUENTAS DUPLICADAS
+
         require(userDao.existeEmail(correo) == 0) {
             "Ya existe una cuenta con este correo."
         }
+
+        // GENERAR SAL DE SEGURIDAD
 
         val salt = ByteArray(16)
 
         SecureRandom().nextBytes(salt)
 
+        // GENERAR HASH DE CONTRASEÑA
+
         val hash = generarHash(password, salt)
+
+        // CREAR NUEVO USUARIO
 
         val usuario = UserEntity(
 
             id = UUID.randomUUID().toString(),
 
-            nombre = nombre.trim(),
+            nombre = correo.substringBefore("@"),
 
-            apellido = apellido.trim(),
+            apellido = "",
 
-            domicilio = domicilio.trim(),
+            domicilio = "",
 
-            telefono = telefono.trim(),
+            telefono = "",
 
             email = correo,
 
@@ -107,13 +115,21 @@ class LocalAuthRepository(context: Context) {
 
             rol = Role.OPERADOR.name,
 
-            proveedor = "LOCAL"
+            proveedor = "LOCAL",
+
+            googleId = null,
+
+            fotoPerfilUri = null
         )
+
+        // GUARDAR USUARIO EN ROOM
 
         userDao.registrarUsuario(usuario)
 
         convertirUsuario(usuario)
     }
+
+    // INICIAR SESIÓN CON CORREO Y CONTRASEÑA
 
     suspend fun iniciarSesion(
         email: String,
@@ -123,14 +139,31 @@ class LocalAuthRepository(context: Context) {
         val correo = email.trim()
             .lowercase(Locale.ROOT)
 
+        require(
+            Patterns.EMAIL_ADDRESS
+                .matcher(correo).matches()
+        ) {
+            "Ingresa un correo electrónico válido."
+        }
+
+        require(password.isNotBlank()) {
+            "Ingresa tu contraseña."
+        }
+
+        // BUSCAR USUARIO EN LA BASE DE DATOS
+
         val usuario = userDao.buscarPorEmail(correo)
             ?: throw IllegalArgumentException(
                 "Correo o contraseña incorrectos."
             )
 
+        // VALIDAR PROVEEDOR DE AUTENTICACIÓN
+
         require(usuario.proveedor == "LOCAL") {
-            "Debes iniciar sesión con tu proveedor original."
+            "Esta cuenta utiliza Google. Selecciona Continuar con Google."
         }
+
+        // RECUPERAR SAL Y HASH ALMACENADOS
 
         val saltGuardado = usuario.passwordSalt
             ?: throw IllegalArgumentException(
@@ -152,6 +185,8 @@ class LocalAuthRepository(context: Context) {
             Base64.NO_WRAP
         )
 
+        // COMPROBAR CONTRASEÑA INGRESADA
+
         val hashIngresado = generarHash(
             password,
             salt
@@ -168,6 +203,8 @@ class LocalAuthRepository(context: Context) {
 
         convertirUsuario(usuario)
     }
+
+    // PROTEGER CONTRASEÑAS CON PBKDF2
 
     private fun generarHash(
         password: String,
@@ -195,6 +232,8 @@ class LocalAuthRepository(context: Context) {
         }
     }
 
+    // CONVERTIR USUARIO ROOM AL MODELO USER
+
     private fun convertirUsuario(
         usuario: UserEntity
     ): User {
@@ -203,7 +242,8 @@ class LocalAuthRepository(context: Context) {
 
             id = usuario.id,
 
-            nombre = "${usuario.nombre} ${usuario.apellido}",
+            nombre =
+                "${usuario.nombre} ${usuario.apellido}".trim(),
 
             email = usuario.email,
 
